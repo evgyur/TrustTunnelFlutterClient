@@ -1,4 +1,4 @@
-name: Build Android tile preview
+name: Build Android fork
 on:
   push:
     branches: [build/android-tile-preview]
@@ -21,22 +21,31 @@ jobs:
           flutter-version: '3.47.8'
           channel: stable
       - run: make init
-      - name: Configure separately installable preview
+      - name: Configure fork identity
         run: |
-          sed -i '/applicationId = "com.adguard.trusttunnel"/a\        applicationIdSuffix = ".tilepreview"' android/app/build.gradle
-          sed -i 's/android:label="TrustTunnel"/android:label="TrustTunnel Tile"/g' android/app/src/main/AndroidManifest.xml
-          echo 'signingConfigKeyStorePath=preview-unused.keystore' >> android/gradle.properties
-          sed -i 's/signingConfig signingConfigs.release/signingConfig signingConfigs.debug/' android/app/build.gradle
-      - name: Build ARM64 APK
+          sed -i '/applicationId = "com.adguard.trusttunnel"/a\        applicationIdSuffix = ".chipfork"' android/app/build.gradle
+          sed -i 's/android:label="TrustTunnel"/android:label="TrustTunnel Chip"/g' android/app/src/main/AndroidManifest.xml
+      - name: Build signed ARM64 APK
         env:
           GPR_KEY: ${{ github.token }}
-        run: flutter build apk --release --split-per-abi --target-platform android-arm64
+          KEYSTORE: ${{ secrets.FORK_ANDROID_KEYSTORE }}
+          ORG_GRADLE_PROJECT_signingConfigKeyAlias: chip
+          ORG_GRADLE_PROJECT_signingConfigKeyPassword: ${{ secrets.FORK_ANDROID_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingConfigKeyStorePassword: ${{ secrets.FORK_ANDROID_PASSWORD }}
+        run: |
+          umask 077
+          export ORG_GRADLE_PROJECT_signingConfigKeyStorePath="$RUNNER_TEMP/chip.p12"
+          trap 'rm -f "$ORG_GRADLE_PROJECT_signingConfigKeyStorePath"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$ORG_GRADLE_PROJECT_signingConfigKeyStorePath"
+          unset KEYSTORE
+          flutter build apk --build-number "$((10000 + GITHUB_RUN_NUMBER))" --release --split-per-abi --target-platform android-arm64
       - name: Verify installable APK
         run: |
           apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          "$tools/apksigner" verify --verbose "$apk"
-          "$tools/aapt" dump badging "$apk" | grep -F "package: name='com.adguard.trusttunnel.tilepreview'"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | grep -F 'certificate SHA-256 digest: 0bc4543901c8a19bb1636002148a61067e5528598554df98c35225c6f8d8c892'
+          unzip -p "$apk" assets/flutter_assets/assets/routing/ru.txt | cmp - assets/routing/ru.txt
+          "$tools/aapt" dump badging "$apk" | grep -F "package: name='com.adguard.trusttunnel.chipfork'"
           "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml | grep -F 'android.service.quicksettings.action.QS_TILE'
       - uses: actions/upload-artifact@v4
         with:
