@@ -73,10 +73,14 @@ jobs:
           $log = Join-Path $env:RUNNER_TEMP 'trusttunnel-install.log'
           $install = Start-Process build/windows/installer/TrustTunnelSetup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$log`"" -PassThru
           if (!$install.WaitForExit(300000)) { throw "Installer did not exit within five minutes" }
-          if ($install.ExitCode -ne 0) { Get-Content $log -Tail 60; throw "Installer exit $($install.ExitCode)" }
+          # The hosted runner has no interactive shell user for Inno to relaunch.
+          # Code 20 is reserved for a committed install with only GUI auto-launch failure.
+          $headlessLaunch = $install.ExitCode -eq 20 -and (Select-String -Quiet -SimpleMatch 'Installation process succeeded.' $log) -and (Select-String -Quiet -SimpleMatch '[update] Unable to launch GUI: 5' $log)
+          if ($install.ExitCode -ne 0 -and !$headlessLaunch) { Get-Content $log -Tail 60; throw "Installer exit $($install.ExitCode)" }
           $app = Join-Path $env:ProgramFiles 'TrustTunnel/TrustTunnel.exe'
           if (!(Test-Path $app)) { throw 'Installed executable missing' }
-          Get-Service -Name TrustTunnelVPN -ErrorAction Stop
+          Start-Service -Name TrustTunnelVPN -ErrorAction Stop
+          (Get-Service TrustTunnelVPN).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
           $client = Get-Process TrustTunnel -ErrorAction SilentlyContinue | Select-Object -First 1
           if (!$client) { $client = Start-Process $app -PassThru }
           Start-Sleep 8
