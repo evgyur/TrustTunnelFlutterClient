@@ -26,6 +26,11 @@ jobs:
             url="https://maven.pkg.github.com/TrustTunnel/TrustTunnelClient/com/adguard/trusttunnel/trusttunnel-client-windows/$version/$name"
             curl --fail --silent --show-error --location --retry 2 -u "$GITHUB_ACTOR:$GH_TOKEN" "$url" -o "$root/$name"
           done
+          cd "$root"
+          sha256sum -c <<'HASHES'
+          2e588dcfcd922d2c7e620e25e564c9a2dbf05d81a61512c685f26d6855a73f3d  trusttunnel-client-windows-1.3.0-rc.3-x86_64.zip
+          88c22e61f3c9b436447c30df455c1e9888f427511de0db0a5b1a37227c7e01e8  trusttunnel-client-windows-1.3.0-rc.3-aarch64.zip
+          HASHES
           echo "TRUSTTUNNEL_SDK_DIR=$(cygpath -m "$root")" >> "$GITHUB_ENV"
       - uses: subosito/flutter-action@v2
         with:
@@ -42,7 +47,24 @@ jobs:
         env:
           GPR_KEY: ${{ github.token }}
         run: |
-          ./windows/inno/Build-Installer.ps1 -AppVersion 1.3.1 -BuildNumber ${{ github.run_number }} -Arm64NativeArchive (Get-ChildItem "$env:TRUSTTUNNEL_SDK_DIR/*-aarch64.zip").FullName
+          flutter build windows --release --build-name 1.3.1 --build-number $env:GITHUB_RUN_NUMBER
+          if ($LASTEXITCODE) { throw 'Flutter build failed' }
+          ./windows/build_scripts/Build-MetadataFile.ps1 -Architecture x64
+          ./windows/build_scripts/Prepare-MixedArm64Bundle.ps1 -Configuration Release -Arm64NativeArchive (Get-ChildItem "$env:TRUSTTUNNEL_SDK_DIR/*-aarch64.zip").FullName
+      - name: Sign fork client and services and package installer
+        shell: pwsh
+        env:
+          FORK_WINDOWS_PFX: ${{ secrets.FORK_WINDOWS_PFX }}
+          FORK_WINDOWS_PASSWORD: ${{ secrets.FORK_WINDOWS_PASSWORD }}
+        run: |
+          $files = foreach ($arch in 'x64','arm64-mixed') {
+            foreach ($binary in 'TrustTunnel.exe','trusttunnel_service.exe','trusttunnel_service_installer.exe') {
+              "build/windows/$arch/runner/Release/$binary"
+            }
+          }
+          ./windows/build_scripts/Sign-ForkBinary.ps1 -Paths $files
+          ./windows/inno/Build-Installer.ps1 -SkipFlutterBuild -AppVersion 1.3.1 -BuildNumber $env:GITHUB_RUN_NUMBER
+          ./windows/build_scripts/Sign-ForkBinary.ps1 -Paths 'build/windows/installer/TrustTunnelSetup.exe'
           $rules = 'build/windows/x64/runner/Release/data/flutter_assets/assets/routing/ru.txt'
           if ((Get-FileHash $rules).Hash -ne (Get-FileHash 'assets/routing/ru.txt').Hash) { throw 'Routing rules mismatch' }
       - name: Install on a clean Windows runner and verify the VPN service
