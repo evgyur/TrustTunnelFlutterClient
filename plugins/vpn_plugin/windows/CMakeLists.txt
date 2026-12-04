@@ -134,9 +134,15 @@ function(prepare_trusttunnel_client_windows
 
   set(_archive_url
     "https://$ENV{GPR_KEY}:@maven.pkg.github.com/TrustTunnel/TrustTunnelClient/com/adguard/trusttunnel/trusttunnel-client-windows/${version}/trusttunnel-client-windows-${version}-${architecture}.zip")
-  file(DOWNLOAD "${_archive_url}" "${archive_path}"
+  if(DEFINED ENV{TRUSTTUNNEL_SDK_DIR})
+    set(_local_archive "$ENV{TRUSTTUNNEL_SDK_DIR}/trusttunnel-client-windows-${version}-${architecture}.zip")
+    file(COPY_FILE "${_local_archive}" "${archive_path}")
+    set(_download_status 0)
+  else()
+    file(DOWNLOAD "${_archive_url}" "${archive_path}"
     STATUS _download_status
     TLS_VERIFY ON)
+  endif()
   unset(_archive_url)
 
   list(GET _download_status 0 _download_result)

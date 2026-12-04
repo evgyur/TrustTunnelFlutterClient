@@ -12,6 +12,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Fetch pinned Windows SDK archives
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version=$(sed -n 's/^set(TRUSTTUNNEL_CLIENT_VERSION "\([^"]*\)").*/\1/p' plugins/vpn_plugin/windows/CMakeLists.txt)
+          root="$RUNNER_TEMP/tt-sdk"
+          mkdir -p "$root"
+          for arch in x86_64 aarch64; do
+            name="trusttunnel-client-windows-$version-$arch.zip"
+            url="https://maven.pkg.github.com/TrustTunnel/TrustTunnelClient/com/adguard/trusttunnel/trusttunnel-client-windows/$version/$name"
+            curl --fail --silent --show-error --location --retry 2 -u "$GITHUB_ACTOR:$GH_TOKEN" "$url" -o "$root/$name"
+          done
+          echo "TRUSTTUNNEL_SDK_DIR=$(cygpath -m "$root")" >> "$GITHUB_ENV"
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.8'
@@ -27,19 +42,21 @@ jobs:
         env:
           GPR_KEY: ${{ github.token }}
         run: |
-          ./windows/inno/Build-Installer.ps1 -AppVersion 1.3.1 -BuildNumber ${{ github.run_number }}
+          ./windows/inno/Build-Installer.ps1 -AppVersion 1.3.1 -BuildNumber ${{ github.run_number }} -Arm64NativeArchive (Get-ChildItem "$env:TRUSTTUNNEL_SDK_DIR/*-aarch64.zip").FullName
           $rules = 'build/windows/x64/runner/Release/data/flutter_assets/assets/routing/ru.txt'
           if ((Get-FileHash $rules).Hash -ne (Get-FileHash 'assets/routing/ru.txt').Hash) { throw 'Routing rules mismatch' }
       - name: Install on a clean Windows runner and verify the VPN service
         shell: pwsh
         run: |
           $log = Join-Path $env:RUNNER_TEMP 'trusttunnel-install.log'
-          $install = Start-Process build/windows/installer/TrustTunnelSetup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$log`"" -Wait -PassThru
+          $install = Start-Process build/windows/installer/TrustTunnelSetup.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$log`"" -PassThru
+          if (!$install.WaitForExit(300000)) { throw "Installer did not exit within five minutes" }
           if ($install.ExitCode -ne 0) { Get-Content $log -Tail 60; throw "Installer exit $($install.ExitCode)" }
           $app = Join-Path $env:ProgramFiles 'TrustTunnel/TrustTunnel.exe'
           if (!(Test-Path $app)) { throw 'Installed executable missing' }
           Get-Service -Name TrustTunnelVPN -ErrorAction Stop
-          $client = Start-Process $app -PassThru
+          $client = Get-Process TrustTunnel -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$client) { $client = Start-Process $app -PassThru }
           Start-Sleep 8
           if ($client.HasExited) { throw "Installed client exited: $($client.ExitCode)" }
       - uses: actions/upload-artifact@v4
