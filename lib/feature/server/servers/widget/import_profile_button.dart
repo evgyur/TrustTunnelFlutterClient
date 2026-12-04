@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:trusttunnel/common/extensions/context_extensions.dart';
+import 'package:trusttunnel/feature/routing/routing/widgets/scope/routing_scope.dart';
 import 'package:trusttunnel/feature/server/servers/profile_json.dart';
 import 'package:trusttunnel/feature/server/servers/widget/scope/servers_scope.dart';
 
@@ -19,6 +20,7 @@ class _ImportProfileButtonState extends State<ImportProfileButton> {
     if (busy) return;
     final ru = Localizations.localeOf(context).languageCode == 'ru';
     final dependencies = context.dependencyFactory;
+    final routing = RoutingScope.controllerOf(context, listen: false);
     final servers = ServersScope.controllerOf(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
     setState(() => busy = true);
@@ -35,8 +37,9 @@ class _ImportProfileButtonState extends State<ImportProfileButton> {
       }
       if (source == null || source.length > 65536) throw const FormatException();
       final name = await importProfileJson(source, dependencies);
-      if (!mounted) return;
+      routing.fetchProfiles();
       servers.fetchServers();
+      if (!mounted) return;
       messenger.showSnackBar(SnackBar(content: Text(ru ? 'Выбран профиль «$name»' : 'Selected profile: $name')));
     } catch (_) {
       if (mounted) {
