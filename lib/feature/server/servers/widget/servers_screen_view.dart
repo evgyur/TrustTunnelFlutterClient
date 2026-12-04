@@ -1,3 +1,4 @@
+import 'package:trusttunnel/feature/server/servers/widget/import_profile_button.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:trusttunnel/common/assets/asset_icons.dart';
@@ -75,6 +76,7 @@ class _ServersScreenViewState extends State<ServersScreenView> {
         builder: (context) => Scaffold(
           appBar: CustomAppBar(
             title: context.ln.servers,
+            actions: const [ImportProfileButton()],
           ),
           body: _servers.isEmpty
               ? const ServersEmptyPlaceholder()
