@@ -15,7 +15,7 @@ class ImportProfileButton extends StatefulWidget {
 class _ImportProfileButtonState extends State<ImportProfileButton> {
   bool busy = false;
 
-  Future<void> import(bool fromFile) async {
+  Future<void> importProfile(bool fromFile) async {
     if (busy) return;
     final ru = Localizations.localeOf(context).languageCode == 'ru';
     final dependencies = context.dependencyFactory;
@@ -53,10 +53,10 @@ class _ImportProfileButtonState extends State<ImportProfileButton> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        TextButton(onPressed: busy ? null : () => import(false), child: Text(ru ? 'Вставить JSON' : 'Paste JSON')),
+        TextButton(onPressed: busy ? null : () => importProfile(false), child: Text(ru ? 'Вставить JSON' : 'Paste JSON')),
         IconButton(
           tooltip: ru ? 'Открыть файл профиля' : 'Open profile file',
-          onPressed: busy ? null : () => import(true),
+          onPressed: busy ? null : () => importProfile(true),
           icon: const Icon(Icons.folder_open),
         ),
       ],
