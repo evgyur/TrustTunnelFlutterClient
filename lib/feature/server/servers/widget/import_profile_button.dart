@@ -27,7 +27,9 @@ class _ImportProfileButtonState extends State<ImportProfileButton> {
       if (fromFile) {
         final result = await FilePicker.platform.pickFiles(type: FileType.any);
         if (result == null) return;
-        source = await result.files.single.xFile.readAsString();
+        final file = result.files.single;
+        if (file.size > 65536) throw const FormatException();
+        source = await file.xFile.readAsString();
       } else {
         source = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
       }
