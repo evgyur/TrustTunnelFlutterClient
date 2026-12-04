@@ -19,7 +19,7 @@ Future<String> importProfileJson(String source, DependencyFactory deps) async {
   }
   final name = (json['name'] as String).trim();
   final endpoint = json['endpoint'] as String;
-  if (name.isEmpty || name.length > 128 || !RegExp(r'^tt://[A-Za-z0-9_+/=-]+$').hasMatch(endpoint)) {
+  if (name.isEmpty || name.length > 128 || !RegExp(r'^tt://\?[A-Za-z0-9_+/=-]+$').hasMatch(endpoint)) {
     throw const FormatException('Invalid endpoint or name');
   }
 
