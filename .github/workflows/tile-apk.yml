@@ -25,7 +25,8 @@ jobs:
         run: |
           sed -i '/applicationId = "com.adguard.trusttunnel"/a\        applicationIdSuffix = ".tilepreview"' android/app/build.gradle
           sed -i 's/android:label="TrustTunnel"/android:label="TrustTunnel Tile"/g' android/app/src/main/AndroidManifest.xml
-          printf 'preview-build-only\n' | make aux-setup-android-signing
+          echo 'signingConfigKeyStorePath=preview-unused.keystore' >> android/local.properties
+          sed -i 's/signingConfig signingConfigs.release/signingConfig signingConfigs.debug/' android/app/build.gradle
       - name: Build ARM64 APK
         env:
           GPR_KEY: ${{ github.token }}
