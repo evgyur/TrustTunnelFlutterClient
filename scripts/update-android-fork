@@ -12,6 +12,18 @@ if git merge-base --is-ancestor "$release" "$fork_tip"; then
   echo "$tag is already included."
   exit 0
 fi
+base=$(git show "$fork_tip:.github/android-upstream-base")
+git cat-file -e "$base^{commit}"
+cd "$(git rev-parse --show-toplevel)"
 git switch -c "update/android-$tag" "$fork_tip"
-git merge --no-edit "$release"
+git merge -s ours --no-commit --no-ff "$release"
+git restore --source="$release" --staged --worktree -- .
+# Reapply just the fork changes. Release and master may use different upstream histories.
+git diff --binary "$base" "$fork_tip" | git apply --3way --index || {
+  echo "Resolve the patch conflicts, stage the resolutions, write $release to .github/android-upstream-base and commit the pending merge." >&2
+  exit 1
+}
+echo "$release" > .github/android-upstream-base
+git add .github/android-upstream-base
+git commit -m "Update Android fork to upstream $tag"
 echo "Review the merge, then push HEAD:build/android-tile-preview to the fork to build the signed APK."
