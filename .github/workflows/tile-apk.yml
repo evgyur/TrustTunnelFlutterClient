@@ -1,0 +1,36 @@
+name: Build Android tile preview
+on:
+  push:
+    branches: [build/android-tile-preview]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+      - run: make init
+      - name: Configure separately installable preview
+        run: |
+          sed -i '/applicationId = "com.adguard.trusttunnel"/a\        applicationIdSuffix = ".tilepreview"' android/app/build.gradle
+          sed -i 's/android:label="TrustTunnel"/android:label="TrustTunnel Tile"/g' android/app/src/main/AndroidManifest.xml
+          printf 'preview-build-only\n' | make aux-setup-android-signing
+      - name: Build ARM64 APK
+        env:
+          GPR_KEY: ${{ github.token }}
+        run: flutter build apk --release --target-platform android-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrustTunnel-Tile-arm64
+          path: build/app/outputs/flutter-apk/app-release.apk
